@@ -13,7 +13,7 @@ class BoostHotWaterRequest(BaseModel):
     duration_minutes: int
 
 
-ControlSource = Literal["Boost", "Schedule", "Away", "Eco", "ManualOverride", "Manual", "FromManualOverrideDuringAway"]
+ControlSource = Literal["Boost", "Schedule", "Away", "Eco", "ManualOverride", "Manual", "FromManualOverrideDuringAway", "FromBoostDuringAway"]
 
 
 class Config(BaseModel):
@@ -85,7 +85,7 @@ class SetpointOrigin(str, Enum):
     AWAY = "FromAwayMode"
     ECO_IQ = "FromEcoIQ"
     MANUAL_MODE = "FromManualMode"
-
+    FROM_BOOST_DURING_AWAY = "FromBoostDuringAway"
 
 
 class BoilerSettings(BaseModel):

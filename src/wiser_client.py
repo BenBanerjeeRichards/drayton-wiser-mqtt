@@ -125,6 +125,7 @@ def wiser_to_state(info: WiserRoot) -> WiserState:
         SetpointOrigin.MANUAL_OVERRIDE: "FromManualOverrideDuringAway",
         SetpointOrigin.MANUAL_OVERRIDE_AWAY: "ManualOverride",
         SetpointOrigin.MANUAL_MODE: "Manual",
+        SetpointOrigin.FROM_BOOST_DURING_AWAY: "Manual",
     }
     minutes_offset = get_timezone_offset(info.System.LocalDateAndTime.Time)
     room_stats = [

@@ -7,8 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import uvicorn
 from fastapi.params import Depends
+from starlette import status
+from starlette.requests import Request
 from starlette.responses import FileResponse
 
+from auth import AuthMiddleware, UserContext
 from src.models import Config, BoostHeatingRequest, BoostHotWaterRequest
 from src.mqtt import WiserMqtt
 from src.wiser_client import WiserClient
@@ -96,16 +99,40 @@ def create_fastapi():
         allow_headers=["*"],
     )
 
+    app.add_middleware(AuthMiddleware)
+
+    logger = logging.getLogger("fastapi.request")
+    logger.setLevel(logging.INFO)
+
+    def get_user(request: Request) -> UserContext:
+        user: UserContext | None = getattr(request.state, "user", None)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+        return user
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        response = await call_next(request)
+        user: UserContext | None = getattr(request.state, "user", None)
+        logger.info(
+            f"{request.method} {request.url.path}: "
+            f"status={response.status_code} user={user.name if user else None}"
+        )
+
+        return response
+
+
     @app.get("/api")
     async def index(cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)],
-                    ignore_cache: bool = False):
+                    ignore_cache: bool = False, user: UserContext = Depends(get_user)):
         info = await cached_wiser.get(ignore_cache=ignore_cache)
-        return info.model_dump()
+        return {**info.model_dump(), "user": user.model_dump()}
 
     @app.patch("/api/heating/{room_id}/boost")
     async def boost_heating(boost_req: BoostHeatingRequest, room_id: int,
-                            cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)]):
-        await cached_wiser.boost_heating(room_id, boost_req.temperature, boost_req.duration_minutes)
+                            cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)],
+                            user = Depends(get_user)):
+        await cached_wiser.boost_heating(room_id, boost_req.temperature, boost_req.duration_minutes, user)
         info = await cached_wiser.get(ignore_cache=True)
         return info.model_dump()
 
@@ -138,7 +165,7 @@ def create_fastapi():
     # app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="static")
 
     @app.get("/{path:path}")
-    async def serve_spa(path: str):
+    async def serve_spa(request: Request, path: str):
         # Build the actual path to the file
         file_path = os.path.join(DIST_DIR, path)
 
