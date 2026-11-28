@@ -1,6 +1,5 @@
 import os
 import asyncio
-import pathlib
 from contextlib import asynccontextmanager, AsyncExitStack
 from typing import Annotated
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,7 +8,6 @@ import uvicorn
 from fastapi.params import Depends
 from starlette import status
 from starlette.requests import Request
-from starlette.responses import FileResponse
 
 from auth import AuthMiddleware, UserContext
 from src.models import Config, BoostHeatingRequest, BoostHotWaterRequest
@@ -156,25 +154,6 @@ def create_fastapi():
         await cached_wiser.cancel_hot_water(channel_id)
         info = await cached_wiser.get(ignore_cache=True)
         return info.model_dump()
-
-    # Serve react application from here
-    # In the future we should really split this up to allow separate deployments
-    BASE_DIR = pathlib.Path(__file__).parent.parent.resolve()
-    DIST_DIR = BASE_DIR / "dist"
-
-    # app.mount("/", StaticFiles(directory=str(DIST_DIR), html=True), name="static")
-
-    @app.get("/{path:path}")
-    async def serve_spa(request: Request, path: str):
-        # Build the actual path to the file
-        file_path = os.path.join(DIST_DIR, path)
-
-        # If the requested path is a real file (css, js, images), serve it
-        if os.path.isfile(file_path):
-            return FileResponse(file_path)
-
-        # Otherwise, serve index.html so React Router can take over
-        return FileResponse(os.path.join(DIST_DIR, "index.html"))
 
     return app
 

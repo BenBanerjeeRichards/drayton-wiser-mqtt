@@ -17,15 +17,13 @@ class UserContext(BaseModel):
 class AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
-        # NB: Actual auth is handled before we hit this service (oauth2 proxy. traefik and pocketid)
-        #     This is just to do final check and get user info from claims
+        # If an auth header is provided (jwt from pocketid), then use it to extract roles
+        # Otherwise assume admin
         auth_header = request.headers.get("Authorization")
         if not auth_header or "Bearer " not in auth_header:
-            if os.environ.get("DISABLE_AUTH") == "true":
-                request.state.user = UserContext(groups=["admin"], name="Local User", given_name="Local", family_name="User")
-                return await call_next(request)
-            else:
-                return JSONResponse(status_code=401, content={"detail": "Authorization header missing"})
+            request.state.user = UserContext(groups=["admin"], name="Admin User", given_name="Admin",
+                                             family_name="User")
+            return await call_next(request)
         token = auth_header.split(" ")[1]
         try:
             claims = jwt.decode(token, options={"verify_signature": False}, algorithmss=["none"])

@@ -45,13 +45,13 @@ export interface RoomStat {
 }
 
 export const getState = async (): Promise<WiserState> => {
-  const res = await fetch(ENDPOINT, { credentials: "include" });
+  const res = await fetch(ENDPOINT, { credentials: "include", headers: apiHeaders() });
   const js = await res.json();
   return js;
 };
 
 export const refreshCache = async (): Promise<void> => {
-  await fetch(`${ENDPOINT}?ignore_cache=true`, { credentials: "include" });
+  await fetch(`${ENDPOINT}?ignore_cache=true`, { credentials: "include", headers: apiHeaders() });
 };
 
 export const boostHeating = async (
@@ -68,6 +68,7 @@ export const boostHeating = async (
       duration_minutes: minutesAway,
     }),
     headers: {
+      ...apiHeaders(),
       "Content-Type": "application/json",
     },
     credentials: "include",
@@ -83,6 +84,7 @@ export const cancelHeatingBoost = async (
   const res = await fetch(`${ENDPOINT}/heating/${roomId}/boost/cancel`, {
     method: "PATCH",
     credentials: "include",
+    headers: apiHeaders()
   });
 
   const resp = await res.json();
@@ -96,6 +98,7 @@ export const boostHotWater = async (chId: number, durationMinutes: number) => {
       duration_minutes: durationMinutes,
     }),
     headers: {
+      ...apiHeaders(),
       "Content-Type": "application/json",
     },
     credentials: "include",
@@ -109,8 +112,17 @@ export const cancelHotWaterBoost = async (chId: number) => {
   const res = await fetch(`${ENDPOINT}/hot_water/${chId}/boost/cancel`, {
     method: "PATCH",
     credentials: "include",
+    headers: apiHeaders()
   });
 
   const resp = await res.json();
   return resp;
 };
+
+
+function apiHeaders(): Record<string, string> {
+  if (import.meta.env.VITE_API_KEY === undefined) {
+    return {}
+  }
+  return  { "X-Api-Key": import.meta.env.VITE_API_KEY };
+}

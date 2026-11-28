@@ -10,6 +10,7 @@ import { refreshCache } from "./api";
 
 const queryClient = new QueryClient();
 const theme = createTheme({});
+const routerBasename = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function App() {
   useEffect(() => {
@@ -22,7 +23,7 @@ function App() {
   return (
     <MantineProvider theme={theme}>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter basename="/thermostat">
+        <BrowserRouter basename={ routerBasename}>
           <Routes>
             <Route path="/" element={<RoomList />} />
             <Route path="/room/:roomId" element={<RoomPage />} />
