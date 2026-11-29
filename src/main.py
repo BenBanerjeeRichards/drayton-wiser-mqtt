@@ -10,6 +10,7 @@ from starlette import status
 from starlette.requests import Request
 
 from auth import AuthMiddleware, UserContext
+from models import Schedule, WiserSchedule
 from src.models import Config, BoostHeatingRequest, BoostHotWaterRequest
 from src.mqtt import WiserMqtt
 from src.wiser_client import WiserClient
@@ -154,6 +155,12 @@ def create_fastapi():
         await cached_wiser.cancel_hot_water(channel_id)
         info = await cached_wiser.get(ignore_cache=True)
         return info.model_dump()
+
+
+    @app.patch("/api/schedule")
+    async def update_schedule(schedule: WiserSchedule,
+                                     cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)]):
+        await cached_wiser.update_schedule(schedule.to_wiser())
 
     return app
 

@@ -1,10 +1,12 @@
 import datetime
+import logging
 from typing import Literal
 
 import httpx
 from tenacity import retry, wait_exponential, stop_after_attempt
+
 from src.models import WiserRoot, WiserState, RoomStatState, RoomState, HeatingChannelState, \
-    HotWaterChannelState, SetpointOrigin, ControlSource, Schedule
+    HotWaterChannelState, SetpointOrigin, ControlSource, Schedule, WiserSchedule, WiserScheduleSetpoint, DaySchedule
 
 
 class WiserClient:
@@ -55,6 +57,9 @@ class WiserClient:
             }
         })
 
+    async def update_schedule(self, schedule: Schedule):
+        await self.api.patch("Schedule", schedule.id, schedule.model_dump())
+
 
 class WiserApi:
 
@@ -67,7 +72,7 @@ class WiserApi:
         }
 
     @retry(wait=wait_exponential(max=3), stop=stop_after_attempt(3))
-    async def patch(self, item: Literal["Room", "HotWater"], item_id: int, params: dict):
+    async def patch(self, item: Literal["Room", "HotWater", "Schedule"], item_id: int, params: dict):
         async with httpx.AsyncClient() as client:
             url = f"http://{self.ip}/data/domain/{item}/{item_id}/"
             res = await client.patch(url, headers=self.headers, json=params)
@@ -117,6 +122,7 @@ def get_timezone_offset(local_time: int) -> int:
 # Away:            Like manual mode, this disables the schedule and sets all thermostats a preset temp
 # Eco:             Setpoint adjusted down in advance of schedule setpoint in order to save energy
 def wiser_to_state(info: WiserRoot) -> WiserState:
+    logging.info(f"wiser_to_state: {info}")
     map_control_source: dict[str, ControlSource] = {
         SetpointOrigin.BOOST: "Boost",
         SetpointOrigin.SCHEDULE: "Schedule",
@@ -138,13 +144,13 @@ def wiser_to_state(info: WiserRoot) -> WiserState:
     for room in info.Room:
         if room.Invalid:
             continue
+        control_source = map_control_source[room.SetpointOrigin]
         if room.ScheduleId:
             next_setpoint_unix = None
             schedule_setpoint_unix = None
             if room.Mode == "Auto":  # i.e. we are following a defined schedule
                 schedule = [s for s in info.Schedule if s.id == room.ScheduleId]
                 schedule_setpoint_unix = get_next_schedule_timestamp(schedule[0] if schedule else None, minutes_offset)
-                control_source = map_control_source[room.SetpointOrigin]
 
                 if room.SetpointOrigin == SetpointOrigin.MANUAL_OVERRIDE and room.OverrideSetpoint == room.ScheduledSetPoint:
                     # SetpointOrigin remains in Manual Override even when set back manually
@@ -185,13 +191,24 @@ def wiser_to_state(info: WiserRoot) -> WiserState:
         if h.Mode == "Auto" and h.HotWaterDescription == SetpointOrigin.MANUAL_OVERRIDE and h.WaterHeatingState == h.ScheduledWaterHeatingState:
             control_source = "Schedule"
         hot_waters.append(HotWaterChannelState(id=h.id,
-                             is_firing=h.HotWaterRelayState == "On",
-                             control_source=control_source,
-                             boost_ends_at_unix=h.OverrideTimeoutUnixTime,
-                             schedule_id=h.ScheduleId))
+                                               is_firing=h.HotWaterRelayState == "On",
+                                               control_source=control_source,
+                                               boost_ends_at_unix=h.OverrideTimeoutUnixTime,
+                                               schedule_id=h.ScheduleId))
 
-    return WiserState(hot_water_channels=hot_waters, heating_channels=heatings, room_stats=room_stats, rooms=rooms)
+    schedules = []
 
+    def parse_day(day: DaySchedule) -> list[WiserScheduleSetpoint]:
+        return [WiserScheduleSetpoint.from_wiser(sp) for sp in day.SetPoints]
+
+    for schedule in info.Schedule:
+        schedules.append(WiserSchedule(id=schedule.id, type=schedule.Type, monday=parse_day(schedule.Monday),
+                                     tuesday=parse_day(schedule.Tuesday), wednesday=parse_day(schedule.Wednesday),
+                                     thursday=parse_day(schedule.Thursday), friday=parse_day(schedule.Friday),
+                                     saturday=parse_day(schedule.Saturday), sunday=parse_day(schedule.Sunday)))
+
+    return WiserState(hot_water_channels=hot_waters, heating_channels=heatings, room_stats=room_stats, rooms=rooms,
+                      schedules=schedules)
 
 
 def get_next_schedule_timestamp(room_schedule: Schedule | None, minutes_offset: int) -> int | None:
@@ -206,7 +223,8 @@ def get_next_schedule_timestamp(room_schedule: Schedule | None, minutes_offset: 
 
 
 # pass in time to make unit testing easier
-def get_next_schedule_setpoint(schedule: Schedule, now: datetime.datetime, minutes_offset: int) -> tuple[datetime.date, int] | None:
+def get_next_schedule_setpoint(schedule: Schedule, now: datetime.datetime, minutes_offset: int) -> tuple[
+                                                                                                       datetime.date, int] | None:
     schedule_indexed = [schedule.Monday, schedule.Tuesday, schedule.Wednesday, schedule.Thursday, schedule.Friday,
                         schedule.Saturday,
                         schedule.Sunday]
@@ -239,5 +257,6 @@ def _wiser_schedule_to_unix(date: datetime.date, wiser_time: int, minutes_offset
     hour = int(wiser_time / 100)
     minute = wiser_time - hour * 100
     # assume UTC and then we adjust later on
-    dt = datetime.datetime(year=date.year, month=date.month, day=date.day, hour=hour, minute=minute, second=0, tzinfo=datetime.UTC)
+    dt = datetime.datetime(year=date.year, month=date.month, day=date.day, hour=hour, minute=minute, second=0,
+                           tzinfo=datetime.UTC)
     return int(dt.timestamp()) - minutes_offset * 60

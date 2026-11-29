@@ -1,12 +1,4 @@
-# --- Stage 1: Build Frontend ---
-FROM node:22-slim AS fe-builder
-WORKDIR /build-fe
-COPY thermostat-fe/package*.json ./
-RUN npm install
-COPY thermostat-fe/ ./
-RUN npm run build
-
-# --- Stage 2: Build Backend ---
+# --- Stage 1: Build Backend ---
 FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim AS builder
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 ENV UV_NO_DEV=1
@@ -29,7 +21,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked
 
 
-# --- Stage 3: Final Runtime ---
+# --- Stage 2: Final Runtime ---
 FROM python:3.14-slim-bookworm
 
 RUN groupadd --system --gid 999 nonroot \
@@ -39,9 +31,6 @@ WORKDIR /app
 
 # Copy the virtual environment and the source code
 COPY --from=builder --chown=nonroot:nonroot /app /app
-
-# Copy the React static build
-COPY --from=fe-builder --chown=nonroot:nonroot /build-fe/dist /app/dist
 
 ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONPATH=/app

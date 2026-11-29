@@ -3,6 +3,7 @@ import time
 from tenacity import retry, stop_after_attempt, wait_fixed
 
 from auth import UserContext
+from models import Schedule
 from src.wiser_client import WiserClient
 from src.models import WiserState
 import logging
@@ -56,4 +57,9 @@ class CachedWiserClient:
     @retry(wait=wait_fixed(wait=3), stop=stop_after_attempt(3))
     async def cancel_hot_water(self, channel_id: int) -> None:
         await self.wiser_client.cancel_hot_water_boost(channel_id)
+
+    @retry(wait=wait_fixed(wait=3), stop=stop_after_attempt(3))
+    async def update_schedule(self, schedule: Schedule) -> None:
+        await self.wiser_client.update_schedule(schedule)
+
 

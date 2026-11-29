@@ -1,5 +1,4 @@
 from enum import Enum
-from typing import Any
 from pydantic import BaseModel
 from typing_extensions import Literal
 
@@ -63,12 +62,51 @@ class RoomStatState(BaseModel):
     temperature: float
     humidity: int
 
+class WiserScheduleSetpoint(BaseModel):
+    hour: int
+    minutes: int
+    temperature: float
+
+    @staticmethod
+    def from_wiser(setpoint: "SetPoint") -> WiserScheduleSetpoint:
+        time_str = str(setpoint.Time)
+        time_str = "0" + time_str if len(time_str) == 3 else time_str
+        return WiserScheduleSetpoint(hour=int(time_str[:2]), minutes=int(time_str[2:]), temperature=setpoint.DegreesC / 10.0)
+
+    def to_wiser(self) -> "Setpoint":
+        time_int = int(f"{self.hour}{self.minutes}")
+        temp = int(self.temperature * 100)
+        return SetPoint(Time=time_int, DegreesC=temp)
+
+
+class WiserSchedule(BaseModel):
+    id: int
+    type: str
+    monday: list[WiserScheduleSetpoint]
+    tuesday: list[WiserScheduleSetpoint]
+    wednesday: list[WiserScheduleSetpoint]
+    thursday: list[WiserScheduleSetpoint]
+    friday: list[WiserScheduleSetpoint]
+    saturday: list[WiserScheduleSetpoint]
+    sunday: list[WiserScheduleSetpoint]
+
+    def to_wiser(self) -> "Schedule":
+        def convert_setpoints(points: list[WiserScheduleSetpoint]) -> "DaySchedule":
+            converted = [p.to_wiser() for p in points]
+            return DaySchedule(SetPoints=converted)
+
+        return Schedule(id=self.id, Type=self.type, Monday=convert_setpoints(self.monday), Tuesday=convert_setpoints(self.tuesday),
+                        Wednesday=convert_setpoints(self.wednesday), Thursday=convert_setpoints(self.thursday), Friday=convert_setpoints(self.friday),
+                        Saturday=convert_setpoints(self.saturday), Sunday=convert_setpoints(self.sunday))
+
+
 
 class WiserState(BaseModel):
     hot_water_channels: list[HotWaterChannelState]
     heating_channels: list[HeatingChannelState]
     rooms: list[RoomState]
     room_stats: list[RoomStatState]
+    schedules: list[WiserSchedule]
 
 
 # Below is the structure of the Wiser data
