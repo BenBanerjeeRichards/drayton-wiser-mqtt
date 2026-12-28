@@ -122,7 +122,6 @@ def get_timezone_offset(local_time: int) -> int:
 # Away:            Like manual mode, this disables the schedule and sets all thermostats a preset temp
 # Eco:             Setpoint adjusted down in advance of schedule setpoint in order to save energy
 def wiser_to_state(info: WiserRoot) -> WiserState:
-    logging.info(f"wiser_to_state: {info}")
     map_control_source: dict[str, ControlSource] = {
         SetpointOrigin.BOOST: "Boost",
         SetpointOrigin.SCHEDULE: "Schedule",
@@ -228,27 +227,18 @@ def get_next_schedule_setpoint(schedule: Schedule, now: datetime.datetime, minut
     schedule_indexed = [schedule.Monday, schedule.Tuesday, schedule.Wednesday, schedule.Thursday, schedule.Friday,
                         schedule.Saturday,
                         schedule.Sunday]
-    day_schedule = schedule_indexed[now.weekday()]
-    # convert to wiser format - 17:30 -> 1730
-    # add offset to match timezone wiser is in (if UTC+1 ,then minutes_offset = 60)
-    minutes_into_day = now.hour * 100 + now.minute + minutes_offset
-    # If we are currently in the final schedule of the day, then the next schedule starts tomorrow
-    if minutes_into_day > day_schedule.SetPoints[-1].Time:
-        tomorrow_schedule = schedule_indexed[(now.weekday() + 1) % 7]
-        return (now + datetime.timedelta(days=1)).date(), tomorrow_schedule.SetPoints[0].Time
+    # shift into the timezone wiser is in (if UTC+1, then minutes_offset = 60)
+    local_now = now + datetime.timedelta(minutes=minutes_offset)
+    # wiser format - 17:30 -> 1730
+    local_time = local_now.hour * 100 + local_now.minute
 
-    # if we before the first schedule of the day, we will be on the previous day schedule still
-    # so first schedule is first item
-    if minutes_into_day < day_schedule.SetPoints[0].Time:
-        return now.date(), day_schedule.SetPoints[0].Time
+    # Look up to a week ahead, as days can have no setpoints
+    for days_ahead in range(8):
+        date = local_now.date() + datetime.timedelta(days=days_ahead)
+        for point in schedule_indexed[date.weekday()].SetPoints:
+            if days_ahead > 0 or point.Time > local_time:
+                return date, point.Time
 
-    for (point, next_point) in zip(day_schedule.SetPoints, day_schedule.SetPoints[1:]):
-        if point.Time < minutes_into_day < next_point.Time:
-            return now, next_point.Time
-
-    # this can happen it seems if boost ends at end of schedule
-    # in the app it shows up as no schedule with the new schedule setpoint
-    # only for a minute, but we should handle this case gracefully
     return None
 
 

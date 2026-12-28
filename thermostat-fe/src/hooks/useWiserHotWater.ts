@@ -29,6 +29,7 @@ export const useWiserHotWater = (chId: number) => {
 
   return {
     isFiring: hwState.is_firing,
+    scheduleId: hwState.schedule_id,
     boostEndsAtUnix: hwState.boost_ends_at_unix,
     controlSource: hwState.control_source,
     boost,

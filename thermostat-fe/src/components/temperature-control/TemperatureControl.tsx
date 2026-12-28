@@ -1,12 +1,4 @@
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Modal,
-  SimpleGrid,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { ActionIcon, Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import {
   IconCalendar,
   IconMinus,
@@ -15,7 +7,8 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
-import { useMediaQuery } from "@mantine/hooks";
+import { BottomSheet } from "../ui/BottomSheet";
+import "../ui/page.css";
 
 export interface Setpoint {
   temperature: number;
@@ -93,7 +86,7 @@ export function TemperatureControl({
   };
 
   const [durationModalOpen, setDurationModalOpen] = useState(false);
-  const isMobile = useMediaQuery("(max-width: 768px)");
+  const tone = setpointDegrees < 17 ? "cool" : setpointDegrees < 20 ? "warm" : "hot";
 
   const presetTemps = [15, 19, 20];
 
@@ -143,198 +136,119 @@ export function TemperatureControl({
     setDurationModalOpen(false);
   };
 
+  const durations = [
+    ...[1, 2, 4, 6].map((hours) => ({
+      label: hours === 1 ? "1 hour" : `${hours} hours`,
+      until: getTimeFromNowPlusHours(hours),
+      value: hours as number | "midnight" | "next-schedule",
+    })),
+    ...(nextSetpointUnix
+      ? [{ label: "Next schedule", until: nextSetpointUnix, value: "next-schedule" as const }]
+      : []),
+    { label: "Midnight", until: getMidnightTonight(), value: "midnight" as const },
+  ];
+  const status = formatNextSetpointTime();
+
   return (
-    <Stack
-      gap="md"
-      align="stretch"
-      style={{
-        width: "100%",
-        maxWidth: isMobile ? "100%" : "600px",
-        margin: "0 auto",
-      }}
-    >
-      <Stack gap="xs" align="center">
-        <Group gap="xl" align="center" justify="center">
+    <Stack gap="lg">
+      <div className="hero" data-tone={tone}>
+        <Group gap="lg" justify="center" wrap="nowrap">
           <ActionIcon
-            size="xl"
-            variant="filled"
+            size={60}
+            variant="white"
+            color="dark"
             onClick={handleDecrement}
             disabled={setpointDegrees <= minTemp}
             aria-label="Decrease temperature"
           >
-            <IconMinus size={24} />
+            <IconMinus size={26} />
           </ActionIcon>
 
-          <Text
-            size="4rem"
-            fw={700}
-            c={setpointPending ? "gray.5" : undefined}
-            style={{
-              userSelect: "none",
-              minWidth: "120px",
-              textAlign: "center",
-            }}
-          >
-            {setpointDegrees.toFixed(1)}
+          <Text fz={64} fw={700} lh={1.1} w={150} ta="center" c={setpointPending ? "gray.5" : "dark.8"}>
+            {setpointDegrees.toFixed(1)}°
           </Text>
 
           <ActionIcon
-            size="xl"
-            variant="filled"
+            size={60}
+            variant="white"
+            color="dark"
             onClick={handleIncrement}
             disabled={setpointDegrees >= maxTemp}
             aria-label="Increase temperature"
           >
-            <IconPlus size={24} />
+            <IconPlus size={26} />
           </ActionIcon>
         </Group>
 
-        {formatNextSetpointTime() && (
-          <>
-            {source === "Boost" ? (
-              <Group gap="xs" style={{ width: "100%" }}>
-                <Button
-                  variant="default"
-                  size="sm"
-                  onClick={() => setDurationModalOpen(true)}
-                  style={{ flex: 1 }}
-                  leftSection={<IconRocket size={14} />}
-                >
-                  {formatNextSetpointTime()}
-                </Button>
-                <Button
-                  variant="light"
-                  color="red"
-                  size="sm"
-                  onClick={onCancelBoost}
-                  disabled={setpointPending}
-                  leftSection={<IconX size={14} />}
-                >
-                  Cancel
-                </Button>
-              </Group>
-            ) : (
-              <Group gap="xs" justify="center">
-                {source === "Schedule" && (
-                  <IconCalendar size={16} color="var(--mantine-color-gray-7)" />
-                )}
-                <Text size="sm" c="gray.7">
-                  {formatNextSetpointTime()}
-                </Text>
-              </Group>
-            )}
-          </>
-        )}
-      </Stack>
+        {status &&
+          (source === "Boost" ? (
+            <Group gap="xs" justify="center">
+              <Button
+                variant="white"
+                color="dark"
+                onClick={() => setDurationModalOpen(true)}
+                leftSection={<IconRocket size={16} />}
+              >
+                {status}
+              </Button>
+              <Button
+                variant="white"
+                color="red"
+                onClick={onCancelBoost}
+                disabled={setpointPending}
+                leftSection={<IconX size={16} />}
+              >
+                Cancel
+              </Button>
+            </Group>
+          ) : (
+            <Group gap={6} justify="center" c="dark.3">
+              {source === "Schedule" && <IconCalendar size={16} />}
+              <Text size="sm" fw={500}>
+                {status}
+              </Text>
+            </Group>
+          ))}
+      </div>
 
-      <Group gap="sm" justify="space-between" style={{ width: "100%" }}>
+      <Group gap="sm" grow>
         {presetTemps.map((temp) => (
           <Button
             key={temp}
-            variant="light"
-            size="sm"
+            size="md"
+            variant={temp === setpointDegrees ? "filled" : "default"}
             onClick={() => handlePresetTemp(temp)}
-            style={{ flex: 1 }}
           >
             {temp}°
           </Button>
         ))}
       </Group>
 
-      <Modal
-        opened={durationModalOpen}
-        onClose={() => setDurationModalOpen(false)}
-        title="Set Duration"
-        centered={false}
-        styles={{
-          content: {
-            marginTop: "20vh",
-          },
-        }}
-      >
-        <SimpleGrid cols={2} spacing="md">
-          <Button
-            variant="light"
-            onClick={() => handleDurationSelect(1)}
-            h="auto"
-            py="md"
-          >
-            <Stack gap="xs" align="center">
-              <div>1 Hour</div>
-              <Text size="xs" c="dimmed">
-                {formatTime(getTimeFromNowPlusHours(1))}
-              </Text>
-            </Stack>
-          </Button>
-          <Button
-            variant="light"
-            onClick={() => handleDurationSelect(2)}
-            h="auto"
-            py="md"
-          >
-            <Stack gap="xs" align="center">
-              <div>2 Hours</div>
-              <Text size="xs" c="dimmed">
-                {formatTime(getTimeFromNowPlusHours(2))}
-              </Text>
-            </Stack>
-          </Button>
-          <Button
-            variant="light"
-            onClick={() => handleDurationSelect(4)}
-            h="auto"
-            py="md"
-          >
-            <Stack gap="xs" align="center">
-              <div>4 Hours</div>
-              <Text size="xs" c="dimmed">
-                {formatTime(getTimeFromNowPlusHours(4))}
-              </Text>
-            </Stack>
-          </Button>
-          <Button
-            variant="light"
-            onClick={() => handleDurationSelect(6)}
-            h="auto"
-            py="md"
-          >
-            <Stack gap="xs" align="center">
-              <div>6 Hours</div>
-              <Text size="xs" c="dimmed">
-                {formatTime(getTimeFromNowPlusHours(6))}
-              </Text>
-            </Stack>
-          </Button>
-          {nextSetpointUnix && (
-            <Button
-              variant="light"
-              onClick={() => handleDurationSelect("next-schedule")}
-              h="auto"
-              py="md"
-            >
-              <Stack gap="xs" align="center">
-                <div>Next Schedule</div>
-                <Text size="xs" c="dimmed">
-                  {formatTime(nextSetpointUnix)}
-                </Text>
-              </Stack>
-            </Button>
-          )}
-          <Button
-            variant="light"
-            onClick={() => handleDurationSelect("midnight")}
-            h="auto"
-            py="md"
-          >
-            <Stack gap="xs" align="center">
-              <div>Midnight</div>
-              <Text size="xs" c="dimmed">
-                {formatTime(getMidnightTonight())}
-              </Text>
-            </Stack>
-          </Button>
-        </SimpleGrid>
-      </Modal>
+      <BottomSheet opened={durationModalOpen} onClose={() => setDurationModalOpen(false)}>
+        <Stack maw={420} mx="auto">
+          <Text fw={700} ta="center">
+            Boost for how long?
+          </Text>
+          <SimpleGrid cols={2} spacing="sm">
+            {durations.map((duration) => (
+              <Button
+                key={duration.label}
+                variant="default"
+                h="auto"
+                py="sm"
+                onClick={() => handleDurationSelect(duration.value)}
+              >
+                <Stack gap={2} align="center">
+                  <div>{duration.label}</div>
+                  <Text size="xs" c="dimmed">
+                    Until {formatTime(duration.until)}
+                  </Text>
+                </Stack>
+              </Button>
+            ))}
+          </SimpleGrid>
+        </Stack>
+      </BottomSheet>
     </Stack>
   );
 }

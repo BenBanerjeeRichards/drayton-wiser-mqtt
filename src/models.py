@@ -23,6 +23,8 @@ class Config(BaseModel):
     wiser_ip: str
     wiser_secret: str
     disable_mqtt: bool = False
+    id_issuer: str
+    token_audiences: list[str]
 
 
 class HeatingChannelState(BaseModel):
@@ -69,13 +71,12 @@ class WiserScheduleSetpoint(BaseModel):
 
     @staticmethod
     def from_wiser(setpoint: "SetPoint") -> WiserScheduleSetpoint:
-        time_str = str(setpoint.Time)
-        time_str = "0" + time_str if len(time_str) == 3 else time_str
-        return WiserScheduleSetpoint(hour=int(time_str[:2]), minutes=int(time_str[2:]), temperature=setpoint.DegreesC / 10.0)
+        hour, minutes = divmod(setpoint.Time, 100)
+        return WiserScheduleSetpoint(hour=hour, minutes=minutes, temperature=setpoint.DegreesC / 10.0)
 
     def to_wiser(self) -> "Setpoint":
-        time_int = int(f"{self.hour}{self.minutes}")
-        temp = int(self.temperature * 100)
+        time_int = self.hour * 100 + self.minutes
+        temp = round(self.temperature * 10)
         return SetPoint(Time=time_int, DegreesC=temp)
 
 

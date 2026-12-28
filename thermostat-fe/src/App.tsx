@@ -7,6 +7,7 @@ import { createTheme, MantineProvider } from "@mantine/core";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { useEffect } from "react";
 import { refreshCache } from "./api";
+import { ScheduleView } from "./pages/Schedule";
 
 const queryClient = new QueryClient();
 const theme = createTheme({});
@@ -28,6 +29,7 @@ function App() {
             <Route path="/" element={<RoomList />} />
             <Route path="/room/:roomId" element={<RoomPage />} />
             <Route path="/hot-water/:channelId" element={<HotWaterPage />} />
+            <Route path="/schedule/:scheduleId" element={<ScheduleView />} />
           </Routes>
         </BrowserRouter>
       </QueryClientProvider>

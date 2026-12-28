@@ -50,6 +50,7 @@ export const useWiserRoom = (roomId: number) => {
     setpointTemperature: roomState.setpoint_temperature,
     currentTemperature: roomState.current_temperature,
     roomName: roomState.name,
+    scheduleId: roomState.schedule_id,
     nextSetpointUnix: roomState.next_setpoint_unix,
     controlSource: roomState.control_source,
     isFiring: roomState.is_firing,

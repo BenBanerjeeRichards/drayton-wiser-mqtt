@@ -7,6 +7,7 @@ export interface WiserState {
   heating_channels: HeatingChannel[];
   rooms: Room[];
   room_stats: RoomStat[];
+  schedules: Schedule[];
 }
 
 export interface HotWaterChannel {
@@ -42,6 +43,24 @@ export interface RoomStat {
   id: number;
   temperature: number;
   humidity: number;
+}
+
+export interface Schedule {
+  id: number,
+  type: "HotWater" | "Heating",
+  monday: ScheduleSetpoint[],
+  tuesday: ScheduleSetpoint[],
+  wednesday: ScheduleSetpoint[],
+  thursday: ScheduleSetpoint[],
+  friday: ScheduleSetpoint[],
+  saturday: ScheduleSetpoint[],
+  sunday: ScheduleSetpoint[],
+}
+
+export interface ScheduleSetpoint {
+  hour: number,
+  minutes: number,
+  temperature: number
 }
 
 export const getState = async (): Promise<WiserState> => {
@@ -119,6 +138,24 @@ export const cancelHotWaterBoost = async (chId: number) => {
   return resp;
 };
 
+
+export const updateSchedule = async (schedule: Schedule): Promise<WiserState> => {
+  const res = await fetch(`${ENDPOINT}/schedule`, {
+    method: "PATCH",
+    body: JSON.stringify(schedule),
+    headers: {
+      ...apiHeaders(),
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : `Request failed (${res.status})`);
+  }
+  return res.json();
+};
 
 function apiHeaders(): Record<string, string> {
   if (import.meta.env.VITE_API_KEY === undefined) {

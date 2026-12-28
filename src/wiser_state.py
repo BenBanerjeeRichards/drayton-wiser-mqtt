@@ -3,9 +3,8 @@ import time
 from tenacity import retry, stop_after_attempt, wait_fixed
 
 from auth import UserContext
-from models import Schedule
 from src.wiser_client import WiserClient
-from src.models import WiserState
+from src.models import WiserState, Schedule
 import logging
 
 # cache wiser state for 1 minute

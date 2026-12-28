@@ -10,8 +10,7 @@ from starlette import status
 from starlette.requests import Request
 
 from auth import AuthMiddleware, UserContext
-from models import Schedule, WiserSchedule
-from src.models import Config, BoostHeatingRequest, BoostHotWaterRequest
+from src.models import Config, BoostHeatingRequest, BoostHotWaterRequest, WiserSchedule
 from src.mqtt import WiserMqtt
 from src.wiser_client import WiserClient
 from aiomqtt import Client
@@ -66,6 +65,8 @@ def load_config() -> Config:
         wiser_ip=os.environ["WISER_IP"],
         wiser_secret=os.environ["WISER_SECRET"],
         disable_mqtt=os.environ.get("DISABLE_MQTT", "false").lower() == "true",
+        id_issuer=os.environ.get("ID_ISSUER"),
+        token_audiences=os.environ.get("TOKEN_AUDIENCES").split(","),
     )
 
 
@@ -98,7 +99,8 @@ def create_fastapi():
         allow_headers=["*"],
     )
 
-    app.add_middleware(AuthMiddleware)
+    app.add_middleware(AuthMiddleware, jwks_url=f"{config.id_issuer}/.well-known/jwks.json",
+                       audience=config.token_audiences, issuer=config.id_issuer)
 
     logger = logging.getLogger("fastapi.request")
     logger.setLevel(logging.INFO)
@@ -120,7 +122,6 @@ def create_fastapi():
 
         return response
 
-
     @app.get("/api")
     async def index(cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)],
                     ignore_cache: bool = False, user: UserContext = Depends(get_user)):
@@ -130,7 +131,7 @@ def create_fastapi():
     @app.patch("/api/heating/{room_id}/boost")
     async def boost_heating(boost_req: BoostHeatingRequest, room_id: int,
                             cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)],
-                            user = Depends(get_user)):
+                            user=Depends(get_user)):
         await cached_wiser.boost_heating(room_id, boost_req.temperature, boost_req.duration_minutes, user)
         info = await cached_wiser.get(ignore_cache=True)
         return info.model_dump()
@@ -156,11 +157,21 @@ def create_fastapi():
         info = await cached_wiser.get(ignore_cache=True)
         return info.model_dump()
 
-
     @app.patch("/api/schedule")
     async def update_schedule(schedule: WiserSchedule,
-                                     cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)]):
+                              cached_wiser: Annotated[CachedWiserClient, Depends(get_cached_wiser_client)],
+                              user: UserContext = Depends(get_user)):
+        state = await cached_wiser.get(ignore_cache=True)
+        current = next((s for s in state.schedules if s.id == schedule.id), None)
+        if not current:
+            raise HTTPException(status_code=404, detail=f"Schedule {schedule.id} not found")
+        if "admin" not in user.groups:
+            raise HTTPException(status_code=403, detail=f"User {user.name} not permitted to update schedule")
         await cached_wiser.update_schedule(schedule.to_wiser())
+        info = await cached_wiser.get(ignore_cache=True)
+        if next((s for s in info.schedules if s.id == schedule.id), None) != schedule:
+            raise HTTPException(status_code=502, detail="The hub did not apply the schedule")
+        return info.model_dump()
 
     return app
 

@@ -1,22 +1,16 @@
 import { useParams, useNavigate } from "react-router-dom";
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Modal,
-  SimpleGrid,
-  Stack,
-  Text,
-} from "@mantine/core";
-import { IconArrowLeft, IconFlame } from "@tabler/icons-react";
-import { useMediaQuery } from "@mantine/hooks";
+import { Button, Group, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
+import { IconCalendar, IconDroplet, IconFlame, IconRocket } from "@tabler/icons-react";
+import { BottomSheet } from "../components/ui/BottomSheet";
+import { PageHeader } from "../components/ui/PageHeader";
+import { ScheduleLink } from "../components/ui/ScheduleLink";
+import "../components/ui/page.css";
 import { useWiserHotWater } from "../hooks/useWiserHotWater";
 import { useState } from "react";
 
 export function HotWaterPage() {
   const { channelId } = useParams<{ channelId: string }>();
   const navigate = useNavigate();
-  const isMobile = useMediaQuery("(max-width: 768px)");
   const [boostModalOpen, setBoostModalOpen] = useState(false);
 
   const hwState = useWiserHotWater(Number(channelId));
@@ -38,110 +32,62 @@ export function HotWaterPage() {
     setBoostModalOpen(false);
   };
 
+  const isBoosting = hwState.controlSource === "Boost" && hwState.boostEndsAtUnix;
+
   return (
-    <div style={{ width: "100%", padding: "0 1rem" }}>
-      <Group
-        align="center"
-        justify="space-between"
-        style={{
-          width: "100%",
-          maxWidth: isMobile ? "100%" : "600px",
-          margin: "0 auto",
-          paddingTop: "1.5rem",
-          paddingBottom: "1rem",
-        }}
-      >
-        <Group align="center" gap="md">
-          <ActionIcon
-            size="lg"
-            variant="subtle"
-            onClick={() => navigate("/")}
-            aria-label="Back to home"
-          >
-            <IconArrowLeft size={20} />
-          </ActionIcon>
-          <Group align="center" gap="xs">
-            <Text size="xl" fw={700}>
-              Hot Water
-            </Text>
-            {hwState.isFiring && <IconFlame size={20} color="orange" />}
-          </Group>
-        </Group>
-      </Group>
+    <div className="page">
+      <PageHeader title="Hot Water" onBack={() => navigate("/")} />
 
-      <Stack
-        gap="md"
-        style={{
-          width: "100%",
-          maxWidth: isMobile ? "100%" : "600px",
-          margin: "2rem auto 0",
-        }}
-      >
-        <Group justify="center" py="xl">
-          <Text size="2rem" fw={600} c={hwState.isFiring ? "orange" : "gray.6"}>
-            {hwState.isFiring ? "Heating" : "Off"}
+      <div className="hero" data-tone={hwState.isFiring ? "hot" : "off"}>
+        <ThemeIcon size={88} variant="white" color={hwState.isFiring ? "orange" : "gray"}>
+          {hwState.isFiring ? <IconFlame size={44} /> : <IconDroplet size={44} />}
+        </ThemeIcon>
+        <Text fz={40} fw={700} lh={1.1} c={hwState.isFiring ? "orange.9" : "gray.7"}>
+          {hwState.isFiring ? "Heating" : "Off"}
+        </Text>
+        {isBoosting && (
+          <Text size="sm" fw={500} c="dark.3">
+            Boost until {formatTime(hwState.boostEndsAtUnix)}
           </Text>
-        </Group>
-
-        {hwState.controlSource === "Boost" && hwState.boostEndsAtUnix && (
-          <Stack gap="md">
-            <Text size="lg" ta="center">
-              Boost until {formatTime(hwState.boostEndsAtUnix)}
-            </Text>
-            <Button
-              variant="light"
-              color="red"
-              size="md"
-              onClick={hwState.cancelBoost}
-              fullWidth
-            >
-              Cancel Boost
-            </Button>
-          </Stack>
         )}
-
         {hwState.controlSource === "Schedule" && (
-          <Button
-            variant="filled"
-            size="lg"
-            onClick={() => setBoostModalOpen(true)}
-            fullWidth
-          >
-            Boost Hot Water
-          </Button>
+          <Group gap={6} c="dark.3">
+            <IconCalendar size={16} />
+            <Text size="sm" fw={500}>
+              Following schedule
+            </Text>
+          </Group>
         )}
-      </Stack>
+      </div>
 
-      <Modal
-        opened={boostModalOpen}
-        onClose={() => setBoostModalOpen(false)}
-        title="Boost Duration"
-        centered={false}
-        styles={{
-          content: {
-            marginTop: "20vh",
-          },
-        }}
-      >
-        <SimpleGrid cols={2} spacing="md">
-          <Button
-            variant="light"
-            onClick={() => handleBoostSelect(1)}
-            h="auto"
-            py="md"
-          >
-            <div>1 Hour</div>
-          </Button>
-          <Button
-            variant="light"
-            onClick={() => handleBoostSelect(2)}
-            h="auto"
-            py="md"
-          >
-            <div>2 Hours</div>
-          </Button>
-        </SimpleGrid>
-      </Modal>
+      {isBoosting && (
+        <Button variant="light" color="red" size="lg" onClick={hwState.cancelBoost}>
+          Cancel boost
+        </Button>
+      )}
+
+      {hwState.controlSource === "Schedule" && (
+        <Button size="lg" leftSection={<IconRocket size={20} />} onClick={() => setBoostModalOpen(true)}>
+          Boost hot water
+        </Button>
+      )}
+
+      {hwState.scheduleId !== null && <ScheduleLink scheduleId={hwState.scheduleId} />}
+
+      <BottomSheet opened={boostModalOpen} onClose={() => setBoostModalOpen(false)}>
+        <Stack maw={420} mx="auto">
+          <Text fw={700} ta="center">
+            Boost for how long?
+          </Text>
+          <SimpleGrid cols={2} spacing="sm">
+            {[1, 2].map((hours) => (
+              <Button key={hours} variant="default" size="lg" onClick={() => handleBoostSelect(hours)}>
+                {hours === 1 ? "1 hour" : `${hours} hours`}
+              </Button>
+            ))}
+          </SimpleGrid>
+        </Stack>
+      </BottomSheet>
     </div>
   );
 }
